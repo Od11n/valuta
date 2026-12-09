@@ -1,4 +1,4 @@
-import { leftPercent, nextReset, formatUah, sparkPoints, sampleSeries, direction, formatPct } from './lib.js?v=7';
+import { leftPercent, nextReset, formatUah, sparkPoints, sampleSeries, direction, formatPct } from './lib.js?v=8';
 
 const METERS = [
   { key: 'rolling', name: '5 годин', hint: 'ковзне вікно' },
