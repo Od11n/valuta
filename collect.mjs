@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path';
 
 const DATA_DIR = process.env.DATA_DIR || '/var/www/vallhalla/data';
 const HISTORY_LIMIT = 5000;
+const USAGE_LIMIT = 4000;
 const TIMEOUT_MS = 15_000;
 
 async function getJson(url, init = {}) {
@@ -93,7 +94,18 @@ async function main() {
   try {
     const limits = await collectLimits();
     await writeJson('limits.json', limits);
+
+    const usage = await readJson('usage.json', []);
+    const snapshot = { t: limits.fetchedAt };
+    for (const key of ['rolling', 'weekly', 'monthly']) {
+      const percent = limits.usage?.[key]?.percent;
+      if (Number.isFinite(Number(percent))) snapshot[key] = Number(percent);
+    }
+    usage.push(snapshot);
+    await writeJson('usage.json', usage.slice(-USAGE_LIMIT));
+
     console.log('limits.json:', JSON.stringify(limits.usage));
+    console.log(`usage.json: ${usage.length} точок`);
   } catch (error) {
     failures += 1;
     console.error('Ліміти не зібрано:', error.message);

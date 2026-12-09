@@ -1,11 +1,11 @@
-import { toRatio, leftPercent, nextReset, formatUah, sparkPoints } from './lib.js';
+// Мінімальні перевірки без зовнішніх залежностей.
 //
 // За MASTER-PLAN §8 усі керовані тести мають іти через Local Test Scheduler,
 // який тримає глобальний ліміт 4 воркерів на машину. Поки планувальник не
 // підключено, перевірка лишається технічною: прямий запуск дозволений лише
 // з ознакою CI або явним --allow-direct, інакше — код 3.
 import assert from 'node:assert';
-import { toRatio, leftPercent, nextReset, formatUah, sparkPoints } from './lib.mjs';
+import { toRatio, leftPercent, nextReset, formatUah, sparkPoints, forecastExhaustion, formatDaysLeft } from './lib.js';
 
 const managedByScheduler = Boolean(process.env.LTS_JOB_ID);
 const runningInCi = Boolean(
@@ -90,6 +90,57 @@ check('sparkPoints нормалізує серію', () => {
   assert.strictEqual(points[0].y, 1);
   assert.strictEqual(points[2].y, 0);
   assert.deepStrictEqual(sparkPoints([5]), []);
+});
+
+check('forecastExhaustion рахує темп і дату', () => {
+  const series = [
+    { t: '2026-12-01T00:00:00Z', v: 10 },
+    { t: '2026-12-02T00:00:00Z', v: 15 },
+    { t: '2026-12-03T00:00:00Z', v: 20 },
+  ];
+  const fc = forecastExhaustion(series);
+  assert.ok(fc, 'прогноз має бути');
+  assert.ok(Math.abs(fc.slope - 5) < 0.001, `темп 5 %/добу, отримано ${fc.slope}`);
+  assert.ok(Math.abs(fc.daysLeft - 16) < 0.001, `16 діб, отримано ${fc.daysLeft}`);
+  assert.strictEqual(fc.samples, 3);
+});
+
+check('forecastExhaustion не вигадує прогноз без даних', () => {
+  assert.strictEqual(forecastExhaustion([]), null);
+  assert.strictEqual(forecastExhaustion([{ t: '2026-12-01T00:00:00Z', v: 10 }]), null);
+  // рівний темп — нульовий нахил
+  assert.strictEqual(
+    forecastExhaustion([
+      { t: '2026-12-01T00:00:00Z', v: 10 },
+      { t: '2026-12-02T00:00:00Z', v: 10 },
+    ]),
+    null
+  );
+  // спад не прогнозуємо
+  assert.strictEqual(
+    forecastExhaustion([
+      { t: '2026-12-01T00:00:00Z', v: 20 },
+      { t: '2026-12-02T00:00:00Z', v: 10 },
+    ]),
+    null
+  );
+  // уже вичерпано
+  assert.strictEqual(
+    forecastExhaustion([
+      { t: '2026-12-01T00:00:00Z', v: 90 },
+      { t: '2026-12-02T00:00:00Z', v: 100 },
+    ]),
+    null
+  );
+});
+
+check('formatDaysLeft відмінює дні', () => {
+  assert.strictEqual(formatDaysLeft(1.2), 'за 1 день');
+  assert.strictEqual(formatDaysLeft(3.5), 'за 3 дні');
+  assert.strictEqual(formatDaysLeft(11.2), 'за 11 днів');
+  assert.strictEqual(formatDaysLeft(21.4), 'за 21 день');
+  assert.strictEqual(formatDaysLeft(0.2), 'за 5 год');
+  assert.strictEqual(formatDaysLeft(0), '');
 });
 
 console.log(`\nУсі перевірки пройдено: ${passed}`);

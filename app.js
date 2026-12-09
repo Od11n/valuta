@@ -1,4 +1,4 @@
-import { leftPercent, nextReset, formatUah, sparkPoints } from './lib.js';
+import { leftPercent, nextReset, formatUah, sparkPoints, forecastExhaustion, formatDaysLeft } from './lib.js';
 
 const METERS = [
   { key: 'rolling', name: '5 годин', hint: 'ковзне вікно' },
@@ -43,15 +43,18 @@ function formatCountdown(iso) {
   return hours > 0 ? `через ${hours} год ${minutes} хв` : `через ${minutes} хв`;
 }
 
-function renderLimits(data) {
+function renderLimits(data, usageHistory) {
   const box = $('meters');
   box.textContent = '';
   const usage = data?.usage;
   if (!usage) {
     box.innerHTML = '<p class="empty">Даних ще немає. Перший збір запуститься за розкладом.</p>';
     $('limits-stamp').textContent = '—';
+    $('forecast-note').textContent = '';
     return;
   }
+
+  const forecasts = [];
 
   for (const meta of METERS) {
     const meter = usage[meta.key] || {};
@@ -80,6 +83,19 @@ function renderLimits(data) {
     if (meter.status === 'rate-limited') parts.push('ліміт вичерпано');
     const countdown = formatCountdown(meter.resetsAt);
     if (countdown) parts.push(`скидання ${countdown}`);
+
+    if (Array.isArray(usageHistory) && usageHistory.length >= 3) {
+      const series = usageHistory
+        .map((p) => ({ t: p.t, v: p[meta.key] }))
+        .filter((p) => Number.isFinite(Number(p.v)));
+      const fc = forecastExhaustion(series);
+      if (fc && meter.resetsAt && fc.at < new Date(meter.resetsAt)) {
+        const day = fc.at.toLocaleDateString('uk-UA', { day: '2-digit', month: '2-digit' });
+        parts.push(`за темпом вичерпається ${formatDaysLeft(fc.daysLeft)} (~${day})`);
+        forecasts.push(meta.name.toLowerCase());
+      }
+    }
+
     sub.textContent = parts.join(' · ');
 
     row.append(top, bar, sub);
@@ -92,6 +108,10 @@ function renderLimits(data) {
   $('next-reset').textContent = next
     ? `Найближче скидання: ${METERS.find((m) => m.key === next.meter)?.name ?? next.meter} — ${formatCountdown(next.at.toISOString())}.`
     : '';
+
+  $('forecast-note').textContent = forecasts.length
+    ? `Прогноз — це оцінка за темпом витрат, а не гарантія. Пораховано для: ${forecasts.join(', ')}.`
+    : 'Замало історії для прогнозу — вона накопичиться за кілька зборів.';
 }
 
 function historySeries(history, pick) {
@@ -185,14 +205,15 @@ function renderRates(rates, history) {
 }
 
 async function refresh() {
-  const [limits, rates, history, version] = await Promise.all([
+  const [limits, rates, history, usageHistory, version] = await Promise.all([
     loadJson('data/limits.json'),
     loadJson('data/rates.json'),
     loadJson('data/history.json'),
+    loadJson('data/usage.json'),
     loadJson('version.json'),
   ]);
 
-  renderLimits(limits);
+  renderLimits(limits, usageHistory);
   renderRates(rates, history);
 
   const updated = limits?.fetchedAt || rates?.fetchedAt;

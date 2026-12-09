@@ -39,3 +39,61 @@ export function sparkPoints(values) {
   const span = max - min || 1;
   return nums.map((v, i) => ({ x: i / (nums.length - 1), y: 1 - (v - min) / span }));
 }
+
+// Прогноз: коли метр дійде до 100 % за поточного темпу.
+// Оцінка за методом найменших квадратів по точках { t, v }.
+export function forecastExhaustion(series, now = new Date()) {
+  if (!Array.isArray(series) || series.length < 2) return null;
+  const points = series
+    .map((p) => ({ t: new Date(p.t).getTime(), v: Number(p.v) }))
+    .filter((p) => Number.isFinite(p.t) && Number.isFinite(p.v))
+    .sort((a, b) => a.t - b.t);
+  if (points.length < 2) return null;
+
+  const last = points[points.length - 1];
+  if (last.v >= 100) return null;
+
+  const t0 = points[0].t;
+  const xs = points.map((p) => (p.t - t0) / 86400000);
+  const ys = points.map((p) => p.v);
+  const n = xs.length;
+  const mx = xs.reduce((a, b) => a + b, 0) / n;
+  const my = ys.reduce((a, b) => a + b, 0) / n;
+
+  let num = 0;
+  let den = 0;
+  for (let i = 0; i < n; i += 1) {
+    num += (xs[i] - mx) * (ys[i] - my);
+    den += (xs[i] - mx) ** 2;
+  }
+  if (den === 0) return null;
+
+  const slope = num / den; // відсотків на добу
+  if (!Number.isFinite(slope) || slope <= 0.01) return null;
+
+  const daysLeft = (100 - last.v) / slope;
+  if (!Number.isFinite(daysLeft) || daysLeft <= 0 || daysLeft > 400) return null;
+
+  return {
+    daysLeft,
+    at: new Date(last.t + daysLeft * 86400000),
+    slope,
+    samples: n,
+  };
+}
+
+// Людський формат залишку часу.
+export function formatDaysLeft(days) {
+  const n = Number(days);
+  if (!Number.isFinite(n) || n <= 0) return '';
+  if (n < 1) {
+    const hours = Math.round(n * 24);
+    return hours < 1 ? 'менш ніж за годину' : `за ${hours} год`;
+  }
+  const whole = Math.floor(n);
+  const word = whole % 10 === 1 && whole % 100 !== 11 ? 'день'
+    : whole % 10 >= 2 && whole % 10 <= 4 && (whole % 100 < 10 || whole % 100 >= 20) ? 'дні'
+    : 'днів';
+  return `за ${whole} ${word}`;
+}
+
