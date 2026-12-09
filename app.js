@@ -1,6 +1,4 @@
-import { leftPercent, nextReset, formatUah, sparkPoints, forecastExhaustion, formatDaysLeft } from './lib.js?v=5';
-
-const MIN_FORECAST_HOURS = 6;
+import { leftPercent, nextReset, formatUah, sparkPoints, sampleSeries, direction, formatPct } from './lib.js?v=7';
 
 const METERS = [
   { key: 'rolling', name: '5 годин', hint: 'ковзне вікно' },
@@ -45,18 +43,15 @@ function formatCountdown(iso) {
   return hours > 0 ? `через ${hours} год ${minutes} хв` : `через ${minutes} хв`;
 }
 
-function renderLimits(data, usageHistory) {
+function renderLimits(data) {
   const box = $('meters');
   box.textContent = '';
   const usage = data?.usage;
   if (!usage) {
     box.innerHTML = '<p class="empty">Даних ще немає. Перший збір запуститься за розкладом.</p>';
     $('limits-stamp').textContent = '—';
-    $('forecast-note').textContent = '';
     return;
   }
-
-  const forecasts = [];
 
   for (const meta of METERS) {
     const meter = usage[meta.key] || {};
@@ -86,22 +81,6 @@ function renderLimits(data, usageHistory) {
     const countdown = formatCountdown(meter.resetsAt);
     if (countdown) parts.push(`скидання ${countdown}`);
 
-    if (Array.isArray(usageHistory) && usageHistory.length >= 3) {
-      const cutoff = Date.now() - 7 * 86400000;
-      const series = usageHistory
-        .map((p) => ({ t: p.t, v: p[meta.key] }))
-        .filter((p) => Number.isFinite(Number(p.v)) && new Date(p.t).getTime() >= cutoff);
-      const spanHours = series.length >= 2
-        ? (new Date(series[series.length - 1].t).getTime() - new Date(series[0].t).getTime()) / 3600000
-        : 0;
-      const fc = spanHours >= MIN_FORECAST_HOURS ? forecastExhaustion(series) : null;
-      if (fc && meter.resetsAt && fc.at < new Date(meter.resetsAt)) {
-        const day = fc.at.toLocaleDateString('uk-UA', { day: '2-digit', month: '2-digit' });
-        parts.push(`за темпом вичерпається ${formatDaysLeft(fc.daysLeft)} (~${day})`);
-        forecasts.push(meta.name.toLowerCase());
-      }
-    }
-
     sub.textContent = parts.join(' · ');
 
     row.append(top, bar, sub);
@@ -114,10 +93,6 @@ function renderLimits(data, usageHistory) {
   $('next-reset').textContent = next
     ? `Найближче скидання: ${METERS.find((m) => m.key === next.meter)?.name ?? next.meter} — ${formatCountdown(next.at.toISOString())}.`
     : '';
-
-  $('forecast-note').textContent = forecasts.length
-    ? `Прогноз — це оцінка за темпом витрат, а не гарантія. Пораховано для: ${forecasts.join(', ')}.`
-    : 'Замало історії для прогнозу — вона накопичиться за кілька зборів.';
 }
 
 function historySeries(history, pick) {
@@ -125,30 +100,65 @@ function historySeries(history, pick) {
   return history.map(pick).filter((v) => Number.isFinite(Number(v)));
 }
 
-function drawSpark(canvas, series) {
-  const points = sparkPoints(series);
+// Точки історії для конкретної валюти: [{ t, v }], тільки за останні 7 днів.
+function seriesFor(history, pick, days = 7) {
+  if (!Array.isArray(history)) return [];
+  const cutoff = Date.now() - days * 86400000;
+  return history
+    .map((p) => ({ t: p.t, v: Number(pick(p)) }))
+    .filter((p) => Number.isFinite(p.v) && new Date(p.t).getTime() >= cutoff);
+}
+
+// Малює лінію з заливкою. Колір — за напрямком руху.
+function drawChart(canvas, series, dir) {
   const ctx = canvas.getContext('2d');
   const dpr = window.devicePixelRatio || 1;
-  const w = canvas.clientWidth || 96;
-  const h = canvas.clientHeight || 28;
+  const w = canvas.clientWidth || 140;
+  const h = canvas.clientHeight || 40;
   canvas.width = w * dpr;
   canvas.height = h * dpr;
   ctx.scale(dpr, dpr);
   ctx.clearRect(0, 0, w, h);
+
+  const thinned = sampleSeries(series, 80);
+  const points = sparkPoints(thinned.map((p) => p.v));
   if (points.length < 2) return;
 
   const style = getComputedStyle(document.documentElement);
-  ctx.strokeStyle = style.getPropertyValue('--muted').trim() || '#8b94a7';
-  ctx.lineWidth = 1.5;
+  const color = dir === 'up'
+    ? style.getPropertyValue('--ok').trim() || '#46c08a'
+    : dir === 'down'
+      ? style.getPropertyValue('--bad').trim() || '#e06c6c'
+      : style.getPropertyValue('--muted').trim() || '#8b94a7';
+
+  const xy = points.map((p) => ({ x: p.x * (w - 2) + 1, y: p.y * (h - 4) + 2 }));
+
+  // заливка під лінією
   ctx.beginPath();
-  points.forEach((p, i) => {
-    const x = p.x * (w - 2) + 1;
-    const y = p.y * (h - 4) + 2;
-    if (i === 0) ctx.moveTo(x, y);
-    else ctx.lineTo(x, y);
-  });
+  ctx.moveTo(xy[0].x, h);
+  xy.forEach((p) => ctx.lineTo(p.x, p.y));
+  ctx.lineTo(xy[xy.length - 1].x, h);
+  ctx.closePath();
+  ctx.fillStyle = color + '22';
+  ctx.fill();
+
+  // сама лінія
+  ctx.beginPath();
+  xy.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.5;
+  ctx.lineJoin = 'round';
   ctx.stroke();
+
+  // остання точка
+  const lastPoint = xy[xy.length - 1];
+  ctx.beginPath();
+  ctx.arc(lastPoint.x, lastPoint.y, 2, 0, Math.PI * 2);
+  ctx.fillStyle = color;
+  ctx.fill();
 }
+
+const ARROW = { up: '▲', down: '▼', flat: '–' };
 
 function renderRates(rates, history) {
   const body = $('rates-body');
@@ -164,11 +174,10 @@ function renderRates(rates, history) {
   for (const code of ['USD', 'EUR', 'CNY']) {
     const fiat = rates.fiat?.[code];
     if (!fiat) continue;
-    const series = historySeries(history, (p) => p[code]);
     rows.push({
       label: `${code} → UAH`,
       value: formatUah(fiat.rate),
-      series,
+      series: seriesFor(history, (p) => p[code]),
       hint: fiat.date ? `НБУ, ${fiat.date}` : 'НБУ',
     });
   }
@@ -177,7 +186,7 @@ function renderRates(rates, history) {
     rows.push({
       label: 'BTC → UAH',
       value: formatUah(rates.btc.uah),
-      series: historySeries(history, (p) => p.BTC),
+      series: seriesFor(history, (p) => p.BTC),
       hint: 'CoinGecko',
     });
   }
@@ -194,32 +203,44 @@ function renderRates(rates, history) {
 
     const valueCell = document.createElement('td');
     valueCell.className = 'num';
-    valueCell.textContent = row.value;
+    const dirInfo = direction(row.series);
+    const dir = dirInfo?.dir ?? 'flat';
 
-    const sparkCell = document.createElement('td');
+    const valueLine = document.createElement('span');
+    valueLine.textContent = row.value;
+    valueCell.append(valueLine);
+
+    if (dirInfo) {
+      const delta = document.createElement('span');
+      delta.className = `delta ${dir}`;
+      delta.textContent = dir === 'flat' ? 'без змін' : `${ARROW[dir]} ${formatPct(dirInfo.pct)}`;
+      delta.title = 'Зміна за останню добу';
+      valueCell.append(delta);
+    }
+
+    const chartCell = document.createElement('td');
     const canvas = document.createElement('canvas');
-    canvas.className = 'spark';
-    sparkCell.append(canvas);
+    canvas.className = 'chart';
+    chartCell.append(canvas);
 
-    tr.append(nameCell, valueCell, sparkCell);
+    tr.append(nameCell, valueCell, chartCell);
     body.append(tr);
 
-    requestAnimationFrame(() => drawSpark(canvas, row.series));
+    requestAnimationFrame(() => drawChart(canvas, row.series, dir));
   }
 
   $('rates-stamp').textContent = formatStamp(rates.fetchedAt);
 }
 
 async function refresh() {
-  const [limits, rates, history, usageHistory, version] = await Promise.all([
+  const [limits, rates, history, version] = await Promise.all([
     loadJson('data/limits.json'),
     loadJson('data/rates.json'),
     loadJson('data/history.json'),
-    loadJson('data/usage.json'),
     loadJson('version.json'),
   ]);
 
-  renderLimits(limits, usageHistory);
+  renderLimits(limits);
   renderRates(rates, history);
 
   const updated = limits?.fetchedAt || rates?.fetchedAt;

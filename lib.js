@@ -40,9 +40,16 @@ export function sparkPoints(values) {
   return nums.map((v, i) => ({ x: i / (nums.length - 1), y: 1 - (v - min) / span }));
 }
 
-// Прогноз: коли метр дійде до 100 % за поточного темпу.
-// Оцінка за методом найменших квадратів по точках { t, v }.
-export function forecastExhaustion(series, now = new Date()) {
+// Розріджує серію до maxPoints точок, зберігаючи крайні.
+export function sampleSeries(points, maxPoints = 60) {
+  const arr = (Array.isArray(points) ? points : []).filter((p) => Number.isFinite(Number(p.v)));
+  if (arr.length <= maxPoints) return arr;
+  const step = (arr.length - 1) / (maxPoints - 1);
+  return Array.from({ length: maxPoints }, (_, i) => arr[Math.round(i * step)]);
+}
+
+// Напрямок руху: останнє значення проти того, що було lookbackMs тому.
+export function direction(series, lookbackMs = 86400000) {
   if (!Array.isArray(series) || series.length < 2) return null;
   const points = series
     .map((p) => ({ t: new Date(p.t).getTime(), v: Number(p.v) }))
@@ -51,49 +58,22 @@ export function forecastExhaustion(series, now = new Date()) {
   if (points.length < 2) return null;
 
   const last = points[points.length - 1];
-  if (last.v >= 100) return null;
-
-  const t0 = points[0].t;
-  const xs = points.map((p) => (p.t - t0) / 86400000);
-  const ys = points.map((p) => p.v);
-  const n = xs.length;
-  const mx = xs.reduce((a, b) => a + b, 0) / n;
-  const my = ys.reduce((a, b) => a + b, 0) / n;
-
-  let num = 0;
-  let den = 0;
-  for (let i = 0; i < n; i += 1) {
-    num += (xs[i] - mx) * (ys[i] - my);
-    den += (xs[i] - mx) ** 2;
+  const cutoff = last.t - lookbackMs;
+  let base = points[0];
+  for (const point of points) {
+    if (point.t <= cutoff) base = point;
   }
-  if (den === 0) return null;
+  if (!(base.v > 0)) return null;
 
-  const slope = num / den; // відсотків на добу
-  if (!Number.isFinite(slope) || slope <= 0.01) return null;
-
-  const daysLeft = (100 - last.v) / slope;
-  if (!Number.isFinite(daysLeft) || daysLeft <= 0 || daysLeft > 400) return null;
-
-  return {
-    daysLeft,
-    at: new Date(last.t + daysLeft * 86400000),
-    slope,
-    samples: n,
-  };
+  const delta = last.v - base.v;
+  const pct = (delta / base.v) * 100;
+  const dir = Math.abs(pct) < 0.05 ? 'flat' : pct > 0 ? 'up' : 'down';
+  return { dir, delta, pct, from: base.v, to: last.v };
 }
 
-// Людський формат залишку часу.
-export function formatDaysLeft(days) {
-  const n = Number(days);
-  if (!Number.isFinite(n) || n <= 0) return '';
-  if (n < 1) {
-    const hours = Math.round(n * 24);
-    return hours < 1 ? 'менш ніж за годину' : `за ${hours} год`;
-  }
-  const whole = Math.floor(n);
-  const word = whole % 10 === 1 && whole % 100 !== 11 ? 'день'
-    : whole % 10 >= 2 && whole % 10 <= 4 && (whole % 100 < 10 || whole % 100 >= 20) ? 'дні'
-    : 'днів';
-  return `за ${whole} ${word}`;
+export function formatPct(pct) {
+  const n = Number(pct);
+  if (!Number.isFinite(n)) return '';
+  const sign = n > 0 ? '+' : n < 0 ? '−' : '';
+  return `${sign}${Math.abs(n).toFixed(2)}%`;
 }
-

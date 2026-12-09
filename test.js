@@ -5,7 +5,7 @@
 // підключено, перевірка лишається технічною: прямий запуск дозволений лише
 // з ознакою CI або явним --allow-direct, інакше — код 3.
 import assert from 'node:assert';
-import { toRatio, leftPercent, nextReset, formatUah, sparkPoints, forecastExhaustion, formatDaysLeft } from './lib.js';
+import { toRatio, leftPercent, nextReset, formatUah, sparkPoints, sampleSeries, direction, formatPct } from './lib.js';
 
 const managedByScheduler = Boolean(process.env.LTS_JOB_ID);
 const runningInCi = Boolean(
@@ -92,55 +92,50 @@ check('sparkPoints нормалізує серію', () => {
   assert.deepStrictEqual(sparkPoints([5]), []);
 });
 
-check('forecastExhaustion рахує темп і дату', () => {
-  const series = [
-    { t: '2026-12-01T00:00:00Z', v: 10 },
-    { t: '2026-12-02T00:00:00Z', v: 15 },
-    { t: '2026-12-03T00:00:00Z', v: 20 },
-  ];
-  const fc = forecastExhaustion(series);
-  assert.ok(fc, 'прогноз має бути');
-  assert.ok(Math.abs(fc.slope - 5) < 0.001, `темп 5 %/добу, отримано ${fc.slope}`);
-  assert.ok(Math.abs(fc.daysLeft - 16) < 0.001, `16 діб, отримано ${fc.daysLeft}`);
-  assert.strictEqual(fc.samples, 3);
+check('sampleSeries розріджує, зберігаючи кінці', () => {
+  const many = Array.from({ length: 200 }, (_, i) => ({ t: `2026-12-01T00:${String(i % 60).padStart(2, '0')}:00Z`, v: i }));
+  const thin = sampleSeries(many, 10);
+  assert.strictEqual(thin.length, 10);
+  assert.strictEqual(thin[0].v, 0);
+  assert.strictEqual(thin[9].v, 199);
+  assert.strictEqual(sampleSeries(many.slice(0, 5), 10).length, 5);
+  assert.deepStrictEqual(sampleSeries(null, 10), []);
 });
 
-check('forecastExhaustion не вигадує прогноз без даних', () => {
-  assert.strictEqual(forecastExhaustion([]), null);
-  assert.strictEqual(forecastExhaustion([{ t: '2026-12-01T00:00:00Z', v: 10 }]), null);
-  // рівний темп — нульовий нахил
-  assert.strictEqual(
-    forecastExhaustion([
-      { t: '2026-12-01T00:00:00Z', v: 10 },
-      { t: '2026-12-02T00:00:00Z', v: 10 },
-    ]),
-    null
-  );
-  // спад не прогнозуємо
-  assert.strictEqual(
-    forecastExhaustion([
-      { t: '2026-12-01T00:00:00Z', v: 20 },
-      { t: '2026-12-02T00:00:00Z', v: 10 },
-    ]),
-    null
-  );
-  // уже вичерпано
-  assert.strictEqual(
-    forecastExhaustion([
-      { t: '2026-12-01T00:00:00Z', v: 90 },
-      { t: '2026-12-02T00:00:00Z', v: 100 },
-    ]),
-    null
-  );
+check('direction визначає ріст і падіння', () => {
+  const up = direction([
+    { t: '2026-12-08T12:00:00Z', v: 45.0 },
+    { t: '2026-12-09T12:00:00Z', v: 45.45 },
+  ]);
+  assert.strictEqual(up.dir, 'up');
+  assert.ok(Math.abs(up.pct - 1) < 0.001, `очікували +1 %, отримано ${up.pct}`);
+  assert.ok(up.delta > 0);
+
+  const down = direction([
+    { t: '2026-12-08T12:00:00Z', v: 45.0 },
+    { t: '2026-12-09T12:00:00Z', v: 44.55 },
+  ]);
+  assert.strictEqual(down.dir, 'down');
+  assert.ok(down.pct < 0);
+
+  const flat = direction([
+    { t: '2026-12-08T12:00:00Z', v: 45.0 },
+    { t: '2026-12-09T12:00:00Z', v: 45.0 },
+  ]);
+  assert.strictEqual(flat.dir, 'flat');
 });
 
-check('formatDaysLeft відмінює дні', () => {
-  assert.strictEqual(formatDaysLeft(1.2), 'за 1 день');
-  assert.strictEqual(formatDaysLeft(3.5), 'за 3 дні');
-  assert.strictEqual(formatDaysLeft(11.2), 'за 11 днів');
-  assert.strictEqual(formatDaysLeft(21.4), 'за 21 день');
-  assert.strictEqual(formatDaysLeft(0.2), 'за 5 год');
-  assert.strictEqual(formatDaysLeft(0), '');
+check('direction не вигадує без даних', () => {
+  assert.strictEqual(direction([]), null);
+  assert.strictEqual(direction([{ t: '2026-12-09T12:00:00Z', v: 45 }]), null);
+  assert.strictEqual(direction([{ t: 'bad', v: 1 }, { t: '2026-12-09T12:00:00Z', v: 2 }]), null);
+});
+
+check('formatPct має знак і два знаки', () => {
+  assert.strictEqual(formatPct(1.234), '+1.23%');
+  assert.strictEqual(formatPct(-0.5), '−0.50%');
+  assert.strictEqual(formatPct(0), '0.00%');
+  assert.strictEqual(formatPct('abc'), '');
 });
 
 console.log(`\nУсі перевірки пройдено: ${passed}`);

@@ -6,7 +6,6 @@ import { dirname, join } from 'node:path';
 
 const DATA_DIR = process.env.DATA_DIR || '/var/www/vallhalla/data';
 const HISTORY_LIMIT = 5000;
-const USAGE_LIMIT = 4000;
 const TIMEOUT_MS = 15_000;
 
 async function getJson(url, init = {}) {
@@ -94,22 +93,7 @@ async function main() {
   try {
     const limits = await collectLimits();
     await writeJson('limits.json', limits);
-
-    const usage = await readJson('usage.json', []);
-    const snapshot = { t: limits.fetchedAt };
-    for (const key of ['rolling', 'weekly', 'monthly']) {
-      const percent = limits.usage?.[key]?.percent;
-      if (Number.isFinite(Number(percent))) snapshot[key] = Number(percent);
-    }
-    // Тримаємо не більше однієї точки на 10 хвилин, щоб прогноз не шумів.
-    const previous = usage.at(-1);
-    const tooSoon = previous && Date.now() - new Date(previous.t).getTime() < 10 * 60_000;
-    if (tooSoon) usage[usage.length - 1] = snapshot;
-    else usage.push(snapshot);
-    await writeJson('usage.json', usage.slice(-USAGE_LIMIT));
-
     console.log('limits.json:', JSON.stringify(limits.usage));
-    console.log(`usage.json: ${usage.length} точок`);
   } catch (error) {
     failures += 1;
     console.error('Ліміти не зібрано:', error.message);
@@ -126,14 +110,12 @@ async function main() {
     if (rates.fiat.CNY) point.CNY = rates.fiat.CNY.rate;
     if (rates.btc?.uah) point.BTC = rates.btc.uah;
 
-    const last = history.at(-1);
-    const sameDay = last && new Date(last.t).toDateString() === new Date(point.t).toDateString();
-    const lastFiat = last && ['USD', 'EUR', 'CNY'].every((c) => last[c] === point[c]);
-    if (!(sameDay && lastFiat)) history.push(point);
-    else history[history.length - 1] = { ...last, ...point };
+    // Точка на кожен збір: криві на сайті мають із чого малюватись.
+    history.push(point);
 
     await writeJson('history.json', history.slice(-HISTORY_LIMIT));
     console.log('rates.json:', JSON.stringify(rates.fiat), 'btc:', Boolean(rates.btc));
+    console.log(`history.json: ${history.length} точок`);
   } catch (error) {
     failures += 1;
     console.error('Курси не зібрано:', error.message);

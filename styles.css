@@ -169,14 +169,24 @@ body {
 .rates td .delta {
   display: block;
   font-size: 12px;
-  font-weight: 400;
+  font-weight: 500;
   color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 
-canvas.spark {
-  width: 96px;
-  height: 28px;
+.rates td .delta.up {
+  color: var(--ok);
+}
+
+.rates td .delta.down {
+  color: var(--bad);
+}
+
+canvas.chart {
+  width: 150px;
+  height: 40px;
   display: block;
+  margin-left: auto;
 }
 
 .note {
@@ -202,4 +212,16 @@ canvas.spark {
 .empty {
   color: var(--muted);
   font-size: 14px;
+}
+
+@media (max-width: 560px) {
+  canvas.chart {
+    width: 92px;
+    height: 32px;
+  }
+
+  .rates th,
+  .rates td {
+    padding: 8px 0;
+  }
 }
