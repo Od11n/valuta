@@ -1,4 +1,4 @@
-import { leftPercent, nextReset, formatUah, sparkPoints, forecastExhaustion, formatDaysLeft } from './lib.js';
+import { leftPercent, nextReset, formatUah, sparkPoints, forecastExhaustion, formatDaysLeft } from './lib.js?v=3';
 
 const METERS = [
   { key: 'rolling', name: '5 годин', hint: 'ковзне вікно' },
