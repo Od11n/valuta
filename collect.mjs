@@ -101,7 +101,11 @@ async function main() {
       const percent = limits.usage?.[key]?.percent;
       if (Number.isFinite(Number(percent))) snapshot[key] = Number(percent);
     }
-    usage.push(snapshot);
+    // Тримаємо не більше однієї точки на 10 хвилин, щоб прогноз не шумів.
+    const previous = usage.at(-1);
+    const tooSoon = previous && Date.now() - new Date(previous.t).getTime() < 10 * 60_000;
+    if (tooSoon) usage[usage.length - 1] = snapshot;
+    else usage.push(snapshot);
     await writeJson('usage.json', usage.slice(-USAGE_LIMIT));
 
     console.log('limits.json:', JSON.stringify(limits.usage));

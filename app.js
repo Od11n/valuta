@@ -1,4 +1,6 @@
-import { leftPercent, nextReset, formatUah, sparkPoints, forecastExhaustion, formatDaysLeft } from './lib.js?v=4';
+import { leftPercent, nextReset, formatUah, sparkPoints, forecastExhaustion, formatDaysLeft } from './lib.js?v=5';
+
+const MIN_FORECAST_HOURS = 6;
 
 const METERS = [
   { key: 'rolling', name: '5 годин', hint: 'ковзне вікно' },
@@ -85,10 +87,14 @@ function renderLimits(data, usageHistory) {
     if (countdown) parts.push(`скидання ${countdown}`);
 
     if (Array.isArray(usageHistory) && usageHistory.length >= 3) {
+      const cutoff = Date.now() - 7 * 86400000;
       const series = usageHistory
         .map((p) => ({ t: p.t, v: p[meta.key] }))
-        .filter((p) => Number.isFinite(Number(p.v)));
-      const fc = forecastExhaustion(series);
+        .filter((p) => Number.isFinite(Number(p.v)) && new Date(p.t).getTime() >= cutoff);
+      const spanHours = series.length >= 2
+        ? (new Date(series[series.length - 1].t).getTime() - new Date(series[0].t).getTime()) / 3600000
+        : 0;
+      const fc = spanHours >= MIN_FORECAST_HOURS ? forecastExhaustion(series) : null;
       if (fc && meter.resetsAt && fc.at < new Date(meter.resetsAt)) {
         const day = fc.at.toLocaleDateString('uk-UA', { day: '2-digit', month: '2-digit' });
         parts.push(`за темпом вичерпається ${formatDaysLeft(fc.daysLeft)} (~${day})`);
