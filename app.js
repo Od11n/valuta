@@ -1,4 +1,4 @@
-import { leftPercent, nextReset, formatUah, sparkPoints, sampleSeries, direction, formatPct, chatEmbedUrl } from './lib.js?v=9';
+import { leftPercent, nextReset, formatUah, sparkPoints, sampleSeries, direction, formatPct, chatEmbedConfig } from './lib.js?v=10';
 
 const METERS = [
   { key: 'rolling', name: '5 годин', hint: 'ковзне вікно' },
@@ -232,14 +232,14 @@ function renderRates(rates, history) {
   $('rates-stamp').textContent = formatStamp(rates.fetchedAt);
 }
 
-// Чат вбудовуємо, лише коли в chat.json є валідні ID.
+// Чат вбудовуємо, лише коли в chat.json є валідний ID сервера.
 function renderChat(config) {
   const section = $('chat');
   const box = $('chat-body');
   if (!section || !box) return;
 
-  const url = chatEmbedUrl(config);
-  if (!url) {
+  const embed = chatEmbedConfig(config);
+  if (!embed) {
     section.hidden = true;
     box.textContent = '';
     return;
@@ -248,13 +248,21 @@ function renderChat(config) {
   section.hidden = false;
   box.textContent = '';
 
-  const frame = document.createElement('iframe');
-  frame.src = url;
-  frame.title = 'Чат';
-  frame.loading = 'lazy';
-  frame.className = 'chat-frame';
-  frame.setAttribute('allow', 'clipboard-write; fullscreen');
-  box.append(frame);
+  const widget = document.createElement('widgetbot');
+  widget.setAttribute('server', embed.serverId);
+  if (embed.channelId) widget.setAttribute('channel', embed.channelId);
+  widget.setAttribute('width', '100%');
+  widget.setAttribute('height', '460');
+  widget.className = 'chat-frame';
+  box.append(widget);
+
+  if (!document.querySelector('script[data-widgetbot]')) {
+    const script = document.createElement('script');
+    script.src = 'https://cdn.jsdelivr.net/npm/@widgetbot/html-embed';
+    script.async = true;
+    script.dataset.widgetbot = 'true';
+    document.head.append(script);
+  }
 
   if (config.invite) {
     const link = document.createElement('a');
@@ -266,7 +274,7 @@ function renderChat(config) {
     box.append(link);
   }
 
-  $('chat-stamp').textContent = config.provider === 'discord' ? 'Discord' : '';
+  $('chat-stamp').textContent = 'Discord';
 }
 
 async function refresh() {

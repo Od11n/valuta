@@ -78,12 +78,15 @@ export function formatPct(pct) {
   return `${sign}${Math.abs(n).toFixed(2)}%`;
 }
 
-// URL вбудови чату. Поки немає валідних ID — null, і секція не показується.
-export function chatEmbedUrl(config) {
+// Конфігурація вбудови чату. Потрібен лише ID сервера; канал — за бажанням.
+export function chatEmbedConfig(config) {
   if (!config || config.provider !== 'discord') return null;
   const snowflake = /^\d{15,21}$/;
   const serverId = String(config.serverId ?? '').trim();
+  if (!snowflake.test(serverId)) return null;
   const channelId = String(config.channelId ?? '').trim();
-  if (!snowflake.test(serverId) || !snowflake.test(channelId)) return null;
-  return `https://e.widgetbot.io/channels/${serverId}/${channelId}`;
+  return {
+    serverId,
+    channelId: snowflake.test(channelId) ? channelId : null,
+  };
 }

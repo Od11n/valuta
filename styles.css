@@ -251,3 +251,18 @@ canvas.chart {
     height: 380px;
   }
 }
+
+widgetbot {
+  display: block;
+  width: 100%;
+  height: 460px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+@media (max-width: 560px) {
+  widgetbot {
+    height: 380px;
+  }
+}

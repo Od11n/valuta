@@ -5,7 +5,7 @@
 // підключено, перевірка лишається технічною: прямий запуск дозволений лише
 // з ознакою CI або явним --allow-direct, інакше — код 3.
 import assert from 'node:assert';
-import { toRatio, leftPercent, nextReset, formatUah, sparkPoints, sampleSeries, direction, formatPct, chatEmbedUrl } from './lib.js';
+import { toRatio, leftPercent, nextReset, formatUah, sparkPoints, sampleSeries, direction, formatPct, chatEmbedConfig } from './lib.js';
 
 const managedByScheduler = Boolean(process.env.LTS_JOB_ID);
 const runningInCi = Boolean(
@@ -138,20 +138,24 @@ check('formatPct має знак і два знаки', () => {
   assert.strictEqual(formatPct('abc'), '');
 });
 
-check('chatEmbedUrl будує посилання лише з валідних ID', () => {
-  assert.strictEqual(
-    chatEmbedUrl({ provider: 'discord', serverId: '299881420891881473', channelId: '355719584830980096' }),
-    'https://e.widgetbot.io/channels/299881420891881473/355719584830980096'
+check('chatEmbedConfig приймає сервер і необовʼязковий канал', () => {
+  assert.deepStrictEqual(
+    chatEmbedConfig({ provider: 'discord', serverId: '1580350720987766968', channelId: '355719584830980096' }),
+    { serverId: '1580350720987766968', channelId: '355719584830980096' }
+  );
+  // без каналу теж працює
+  assert.deepStrictEqual(
+    chatEmbedConfig({ provider: 'discord', serverId: '1580350720987766968' }),
+    { serverId: '1580350720987766968', channelId: null }
   );
   // порожньо — секція не показується
-  assert.strictEqual(chatEmbedUrl({ provider: 'discord', serverId: '', channelId: '' }), null);
-  assert.strictEqual(chatEmbedUrl(null), null);
-  assert.strictEqual(chatEmbedUrl({}), null);
+  assert.strictEqual(chatEmbedConfig({ provider: 'discord', serverId: '', channelId: '' }), null);
+  assert.strictEqual(chatEmbedConfig(null), null);
+  assert.strictEqual(chatEmbedConfig({}), null);
   // не-сніжинки відкидаємо
-  assert.strictEqual(chatEmbedUrl({ provider: 'discord', serverId: 'abc', channelId: '355719584830980096' }), null);
-  assert.strictEqual(chatEmbedUrl({ provider: 'discord', serverId: '299881420891881473', channelId: '123' }), null);
+  assert.strictEqual(chatEmbedConfig({ provider: 'discord', serverId: 'abc' }), null);
   // інший провайдер не вбудовуємо
-  assert.strictEqual(chatEmbedUrl({ provider: 'telegram', serverId: '299881420891881473', channelId: '355719584830980096' }), null);
+  assert.strictEqual(chatEmbedConfig({ provider: 'telegram', serverId: '1580350720987766968' }), null);
 });
 
 console.log(`\nУсі перевірки пройдено: ${passed}`);
