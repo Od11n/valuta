@@ -1,4 +1,4 @@
-// Мінімальні перевірки без зовнішніх залежностей.
+import { toRatio, leftPercent, nextReset, formatUah, sparkPoints } from './lib.js';
 //
 // За MASTER-PLAN §8 усі керовані тести мають іти через Local Test Scheduler,
 // який тримає глобальний ліміт 4 воркерів на машину. Поки планувальник не
