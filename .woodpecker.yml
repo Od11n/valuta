@@ -1,0 +1,32 @@
+# Конвеєр лише публікує перевірений код і збирає дані.
+# За MASTER-PLAN §2: тести й складання — тільки локально; CI не тестує й не збирає.
+#
+# Крок deploy  — статика в /var/www/vallhalla (том змонтовано в агент).
+# Крок collect — cron: ліміти OpenCode + курси → /var/www/vallhalla/data.
+
+when:
+  - event: [push, manual, cron]
+
+steps:
+  - name: deploy
+    image: alpine:3.20
+    commands:
+      - mkdir -p /var/www/vallhalla/data
+      - cp index.html app.js lib.mjs styles.css /var/www/vallhalla/
+      - printf '{"commit":"%s","deployedAt":"%s"}\n' "$CI_COMMIT_SHA" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > /var/www/vallhalla/version.json
+      - ls -la /var/www/vallhalla
+      - echo "Опубліковано https://vallhalla.pp.ua/ (коміт $CI_COMMIT_SHA)"
+    when:
+      - event: push
+      - event: manual
+
+  - name: collect
+    image: node:22-alpine
+    environment:
+      OPENCODE_API_KEY:
+        from_secret: OPENCODE_API_KEY
+    commands:
+      - node collect.mjs
+    when:
+      - event: cron
+      - event: manual

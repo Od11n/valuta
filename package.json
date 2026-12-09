@@ -1,0 +1,14 @@
+{
+  "name": "valuta",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Ліміти OpenCode Go та курси валют для vallhalla.pp.ua",
+  "scripts": {
+    "test": "node test.js",
+    "test:direct": "node test.js --allow-direct"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

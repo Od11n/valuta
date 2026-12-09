@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="uk">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Валгалла — ліміти й курси</title>
+    <meta name="description" content="Ліміти OpenCode Go та курси валют: гривня, долар, євро, юань, біткоїн." />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main class="wrap">
+      <header class="head">
+        <h1>Валгалла</h1>
+        <p class="sub">Ліміти OpenCode Go та курси валют</p>
+      </header>
+
+      <section class="card" id="limits">
+        <div class="card-head">
+          <h2>Ліміти</h2>
+          <span class="stamp" id="limits-stamp">—</span>
+        </div>
+        <div class="meters" id="meters"></div>
+        <p class="note" id="next-reset"></p>
+      </section>
+
+      <section class="card" id="rates">
+        <div class="card-head">
+          <h2>Курси</h2>
+          <span class="stamp" id="rates-stamp">—</span>
+        </div>
+        <table class="rates">
+          <thead>
+            <tr>
+              <th scope="col">Пара</th>
+              <th scope="col" class="num">Зараз</th>
+              <th scope="col">7 днів</th>
+            </tr>
+          </thead>
+          <tbody id="rates-body"></tbody>
+        </table>
+        <p class="note">Фіат — офіційний курс НБУ. Біткоїн — CoinGecko.</p>
+      </section>
+
+      <footer class="foot">
+        <p>Оновлено: <span id="updated">—</span></p>
+        <p class="small">
+          Прогнози й оцінки на сайті — лише орієнтир, не фінансова порада.
+          Сайт сімейний, дані з відкритих джерел.
+        </p>
+        <p class="small" id="version">—</p>
+      </footer>
+    </main>
+    <script type="module" src="app.js"></script>
+  </body>
+</html>

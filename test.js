@@ -1,0 +1,95 @@
+// Мінімальні перевірки без зовнішніх залежностей.
+//
+// За MASTER-PLAN §8 усі керовані тести мають іти через Local Test Scheduler,
+// який тримає глобальний ліміт 4 воркерів на машину. Поки планувальник не
+// підключено, перевірка лишається технічною: прямий запуск дозволений лише
+// з ознакою CI або явним --allow-direct, інакше — код 3.
+import assert from 'node:assert';
+import { toRatio, leftPercent, nextReset, formatUah, sparkPoints } from './lib.mjs';
+
+const managedByScheduler = Boolean(process.env.LTS_JOB_ID);
+const runningInCi = Boolean(
+  process.env.CI ||
+    process.env.WOODPECKER ||
+    process.env.CI_PIPELINE_NUMBER ||
+    process.env.GITHUB_ACTIONS ||
+    process.env.GITLAB_CI
+);
+const allowDirect = process.env.LTS_ALLOW_DIRECT === '1' || process.argv.includes('--allow-direct');
+
+if (!managedByScheduler && !runningInCi && !allowDirect) {
+  console.error(
+    [
+      'Тести не запускаються напряму.',
+      '',
+      'Причина: за MASTER-PLAN §8 усі локальні тести йдуть через Local Test Scheduler,',
+      'який тримає глобальний ліміт 4 воркерів на всю машину.',
+      '',
+      'Як правильно:   npm test -- --allow-direct',
+      'Для діагностики: npm run test:direct',
+    ].join('\n')
+  );
+  process.exit(3);
+}
+
+let passed = 0;
+
+function check(name, fn) {
+  fn();
+  passed += 1;
+  console.log(`ok ${passed} - ${name}`);
+}
+
+check('toRatio обрізає в межах 0..1', () => {
+  assert.strictEqual(toRatio(0), 0);
+  assert.strictEqual(toRatio(50), 0.5);
+  assert.strictEqual(toRatio(100), 1);
+  assert.strictEqual(toRatio(140), 1);
+  assert.strictEqual(toRatio(-5), 0);
+  assert.strictEqual(toRatio('abc'), 0);
+});
+
+check('leftPercent рахує залишок', () => {
+  assert.strictEqual(leftPercent(0), 100);
+  assert.strictEqual(leftPercent(36), 64);
+  assert.strictEqual(leftPercent(100), 0);
+});
+
+check('nextReset обирає найближче майбутнє скидання', () => {
+  const now = new Date('2026-12-09T20:00:00Z');
+  const usage = {
+    rolling: { resetsAt: '2026-12-09T21:22:11.000Z' },
+    weekly: { resetsAt: '2026-12-14T00:00:00.000Z' },
+    monthly: { resetsAt: '2027-01-02T18:28:14.000Z' },
+  };
+  const next = nextReset(usage, now);
+  assert.strictEqual(next.meter, 'rolling');
+  assert.strictEqual(next.at.toISOString(), '2026-12-09T21:22:11.000Z');
+});
+
+check('nextReset ігнорує минулі та хибні дати', () => {
+  const now = new Date('2026-12-10T00:00:00Z');
+  const usage = {
+    rolling: { resetsAt: '2026-12-09T21:22:11.000Z' },
+    weekly: { resetsAt: 'not-a-date' },
+  };
+  assert.strictEqual(nextReset(usage, now), null);
+});
+
+check('formatUah друкує гривню', () => {
+  assert.match(formatUah(41.5), /41,50/);
+  assert.ok(formatUah(41.5).includes('₴'));
+  assert.strictEqual(formatUah(null), '—');
+});
+
+check('sparkPoints нормалізує серію', () => {
+  const points = sparkPoints([1, 2, 3]);
+  assert.strictEqual(points.length, 3);
+  assert.strictEqual(points[0].x, 0);
+  assert.strictEqual(points[2].x, 1);
+  assert.strictEqual(points[0].y, 1);
+  assert.strictEqual(points[2].y, 0);
+  assert.deepStrictEqual(sparkPoints([5]), []);
+});
+
+console.log(`\nУсі перевірки пройдено: ${passed}`);
