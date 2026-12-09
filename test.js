@@ -5,7 +5,7 @@
 // підключено, перевірка лишається технічною: прямий запуск дозволений лише
 // з ознакою CI або явним --allow-direct, інакше — код 3.
 import assert from 'node:assert';
-import { toRatio, leftPercent, nextReset, formatUah, sparkPoints, sampleSeries, direction, formatPct } from './lib.js';
+import { toRatio, leftPercent, nextReset, formatUah, sparkPoints, sampleSeries, direction, formatPct, chatEmbedUrl } from './lib.js';
 
 const managedByScheduler = Boolean(process.env.LTS_JOB_ID);
 const runningInCi = Boolean(
@@ -136,6 +136,22 @@ check('formatPct має знак і два знаки', () => {
   assert.strictEqual(formatPct(-0.5), '−0.50%');
   assert.strictEqual(formatPct(0), '0.00%');
   assert.strictEqual(formatPct('abc'), '');
+});
+
+check('chatEmbedUrl будує посилання лише з валідних ID', () => {
+  assert.strictEqual(
+    chatEmbedUrl({ provider: 'discord', serverId: '299881420891881473', channelId: '355719584830980096' }),
+    'https://e.widgetbot.io/channels/299881420891881473/355719584830980096'
+  );
+  // порожньо — секція не показується
+  assert.strictEqual(chatEmbedUrl({ provider: 'discord', serverId: '', channelId: '' }), null);
+  assert.strictEqual(chatEmbedUrl(null), null);
+  assert.strictEqual(chatEmbedUrl({}), null);
+  // не-сніжинки відкидаємо
+  assert.strictEqual(chatEmbedUrl({ provider: 'discord', serverId: 'abc', channelId: '355719584830980096' }), null);
+  assert.strictEqual(chatEmbedUrl({ provider: 'discord', serverId: '299881420891881473', channelId: '123' }), null);
+  // інший провайдер не вбудовуємо
+  assert.strictEqual(chatEmbedUrl({ provider: 'telegram', serverId: '299881420891881473', channelId: '355719584830980096' }), null);
 });
 
 console.log(`\nУсі перевірки пройдено: ${passed}`);

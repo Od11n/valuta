@@ -1,4 +1,4 @@
-import { leftPercent, nextReset, formatUah, sparkPoints, sampleSeries, direction, formatPct } from './lib.js?v=8';
+import { leftPercent, nextReset, formatUah, sparkPoints, sampleSeries, direction, formatPct, chatEmbedUrl } from './lib.js?v=9';
 
 const METERS = [
   { key: 'rolling', name: '5 годин', hint: 'ковзне вікно' },
@@ -232,16 +232,55 @@ function renderRates(rates, history) {
   $('rates-stamp').textContent = formatStamp(rates.fetchedAt);
 }
 
+// Чат вбудовуємо, лише коли в chat.json є валідні ID.
+function renderChat(config) {
+  const section = $('chat');
+  const box = $('chat-body');
+  if (!section || !box) return;
+
+  const url = chatEmbedUrl(config);
+  if (!url) {
+    section.hidden = true;
+    box.textContent = '';
+    return;
+  }
+
+  section.hidden = false;
+  box.textContent = '';
+
+  const frame = document.createElement('iframe');
+  frame.src = url;
+  frame.title = 'Чат';
+  frame.loading = 'lazy';
+  frame.className = 'chat-frame';
+  frame.setAttribute('allow', 'clipboard-write; fullscreen');
+  box.append(frame);
+
+  if (config.invite) {
+    const link = document.createElement('a');
+    link.href = config.invite;
+    link.className = 'chat-link';
+    link.rel = 'noopener';
+    link.target = '_blank';
+    link.textContent = 'Відкрити чат у Discord';
+    box.append(link);
+  }
+
+  $('chat-stamp').textContent = config.provider === 'discord' ? 'Discord' : '';
+}
+
 async function refresh() {
-  const [limits, rates, history, version] = await Promise.all([
+  const [limits, rates, history, version, chat] = await Promise.all([
     loadJson('data/limits.json'),
     loadJson('data/rates.json'),
     loadJson('data/history.json'),
     loadJson('version.json'),
+    loadJson('chat.json'),
   ]);
 
   renderLimits(limits);
   renderRates(rates, history);
+  renderChat(chat);
 
   const updated = limits?.fetchedAt || rates?.fetchedAt;
   $('updated').textContent = formatStamp(updated);

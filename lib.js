@@ -77,3 +77,13 @@ export function formatPct(pct) {
   const sign = n > 0 ? '+' : n < 0 ? '−' : '';
   return `${sign}${Math.abs(n).toFixed(2)}%`;
 }
+
+// URL вбудови чату. Поки немає валідних ID — null, і секція не показується.
+export function chatEmbedUrl(config) {
+  if (!config || config.provider !== 'discord') return null;
+  const snowflake = /^\d{15,21}$/;
+  const serverId = String(config.serverId ?? '').trim();
+  const channelId = String(config.channelId ?? '').trim();
+  if (!snowflake.test(serverId) || !snowflake.test(channelId)) return null;
+  return `https://e.widgetbot.io/channels/${serverId}/${channelId}`;
+}
