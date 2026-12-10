@@ -1,4 +1,4 @@
-import { leftPercent, nextReset, formatUah, sparkPoints, sampleSeries, direction, formatPct, chatEmbedConfig } from './lib.js?v=11';
+import { leftPercent, nextReset, formatUah, sparkPoints, sampleSeries, direction, formatPct, chatEmbedConfig } from './lib.js?v=12';
 
 const METERS = [
   { key: 'rolling', name: '5 годин', hint: 'ковзне вікно' },
@@ -233,15 +233,23 @@ function renderRates(rates, history) {
 }
 
 // Чат вбудовуємо, лише коли в chat.json є валідний ID сервера.
+// Малюємо ОДИН раз: повторний рендер знищував віджет (скрипт WidgetBot
+// уже завантажений, і новий елемент лишався порожнім).
+let renderedChatKey = null;
+
 function renderChat(config) {
   const section = $('chat');
   const box = $('chat-body');
   if (!section || !box) return;
 
   const embed = chatEmbedConfig(config);
+  const key = embed ? `${embed.serverId}/${embed.channelId ?? ''}` : '';
+  if (key === renderedChatKey) return;
+
   if (!embed) {
     section.hidden = true;
     box.textContent = '';
+    renderedChatKey = '';
     return;
   }
 
@@ -275,6 +283,7 @@ function renderChat(config) {
   }
 
   $('chat-stamp').textContent = 'Discord';
+  renderedChatKey = key;
 }
 
 async function refresh() {
