@@ -1,4 +1,4 @@
-import { leftPercent, nextReset, formatUah, sparkPoints, sampleSeries, direction, formatPct, chatEmbedConfig } from './lib.js?v=12';
+import { leftPercent, nextReset, formatUah, sparkPoints, sampleSeries, direction, formatPct, chatEmbedConfig } from './lib.js?v=13';
 
 const METERS = [
   { key: 'rolling', name: '5 годин', hint: 'ковзне вікно' },
@@ -241,6 +241,9 @@ function renderChat(config) {
   const section = $('chat');
   const box = $('chat-body');
   if (!section || !box) return;
+
+  // Транзієнтна помилка завантаження конфігу не має ховати чат.
+  if (config === null || config === undefined) return;
 
   const embed = chatEmbedConfig(config);
   const key = embed ? `${embed.serverId}/${embed.channelId ?? ''}` : '';
