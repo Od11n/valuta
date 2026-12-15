@@ -1,4 +1,4 @@
-import { leftPercent, nextReset, formatUah, sparkPoints, sampleSeries, direction, formatPct, chatEmbedConfig, parsePercent } from './lib.js?v=19';
+import { leftPercent, nextReset, formatUah, sparkPoints, sampleSeries, direction, formatPct, chatEmbedConfig, parsePercent } from './lib.js?v=20';
 
 const METERS = [
   { key: 'rolling', name: '5 годин', hint: 'ковзне вікно' },
@@ -48,7 +48,8 @@ function formatCountdown(iso) {
   const days = Math.floor(hours / 24);
   if (days >= 1) return `через ${days} дн ${hours % 24} год`;
   const minutes = Math.floor((ms % 3_600_000) / 60_000);
-  return hours > 0 ? `через ${hours} год ${minutes} хв` : `через ${minutes} хв`;
+  if (hours > 0) return `через ${hours} год ${minutes} хв`;
+  return minutes > 0 ? `через ${minutes} хв` : 'через <1 хв';
 }
 
 function renderLimits(data) {

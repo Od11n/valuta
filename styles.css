@@ -212,7 +212,8 @@ canvas.chart {
   font-size: 12px;
 }
 
-.empty {
+.empty,
+.loading {
   color: var(--muted);
   font-size: 14px;
 }
