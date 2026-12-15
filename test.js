@@ -341,4 +341,49 @@ await checkAsync(
   )
 );
 
+await checkAsync(
+  'collectLimits: usage не обʼєкт (масив або рядок) — помилка',
+  withMockFetch(
+    async () => {
+      const keyBackup = process.env.OPENCODE_API_KEY;
+      process.env.OPENCODE_API_KEY = 'test-key';
+      try {
+        await assert.rejects(() => collectLimits(), /usage/);
+        await assert.rejects(() => collectLimits(), /usage/);
+      } finally {
+        if (keyBackup === undefined) delete process.env.OPENCODE_API_KEY;
+        else process.env.OPENCODE_API_KEY = keyBackup;
+      }
+    },
+    (() => {
+      let n = 0;
+      return () => jsonResponse({ usage: n++ === 0 ? [] : 'bad' });
+    })()
+  )
+);
+
+await checkAsync('collectRates: BTC без валідного курсу — btc null, source.btc null', async () => {
+  let cg = 0;
+  await withMockFetch(
+    async () => {
+      const r1 = await collectRates();
+      assert.strictEqual(r1.btc, null);
+      assert.strictEqual(r1.source.btc, null);
+      const r2 = await collectRates();
+      assert.deepStrictEqual(r2.btc, { uah: 2061797, usd: null });
+      assert.strictEqual(r2.source.btc, 'CoinGecko');
+    },
+    (url) => {
+      if (url.includes('bank.gov.ua')) {
+        return jsonResponse([{ cc: 'USD', rate: '45.33', exchangedate: '16.12.2026' }]);
+      }
+      if (url.includes('coingecko')) {
+        cg += 1;
+        return jsonResponse(cg === 1 ? { bitcoin: {} } : { bitcoin: { uah: 2061797 } });
+      }
+      throw new Error(`неочікуваний URL: ${url}`);
+    }
+  )();
+});
+
 console.log(`\nУсі перевірки пройдено: ${passed}`);

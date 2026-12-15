@@ -88,7 +88,9 @@ export async function collectLimits() {
     headers: { Authorization: `Bearer ${key}` },
   });
 
-  if (!body?.usage) throw new Error('несподівана відповідь usage');
+  if (!body?.usage || typeof body.usage !== 'object' || Array.isArray(body.usage)) {
+    throw new Error('несподівана відповідь usage');
+  }
 
   return { fetchedAt: new Date().toISOString(), usage: body.usage };
 }
@@ -115,7 +117,11 @@ export async function collectRates() {
   let btc = null;
   try {
     const price = await getJson('https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=uah,usd');
-    if (price?.bitcoin) btc = { uah: price.bitcoin.uah, usd: price.bitcoin.usd };
+    const uah = Number(price?.bitcoin?.uah);
+    const usd = Number(price?.bitcoin?.usd);
+    if (Number.isFinite(uah) && uah > 0) {
+      btc = { uah, usd: Number.isFinite(usd) && usd > 0 ? usd : null };
+    }
   } catch (error) {
     console.warn('BTC недоступний:', error.message);
   }
