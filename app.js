@@ -1,4 +1,4 @@
-import { leftPercent, nextReset, formatUah, sparkPoints, sampleSeries, direction, formatPct, chatEmbedConfig, parsePercent } from './lib.js?v=16';
+import { leftPercent, nextReset, formatUah, sparkPoints, sampleSeries, direction, formatPct, chatEmbedConfig, parsePercent } from './lib.js?v=17';
 
 const METERS = [
   { key: 'rolling', name: '5 годин', hint: 'ковзне вікно' },
@@ -8,13 +8,19 @@ const METERS = [
 
 const $ = (id) => document.getElementById(id);
 
+const FETCH_TIMEOUT_MS = 5_000;
+
 async function loadJson(path) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
   try {
-    const res = await fetch(path, { cache: 'no-store' });
+    const res = await fetch(path, { cache: 'no-store', signal: controller.signal });
     if (!res.ok) return null;
     return await res.json();
   } catch {
     return null;
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -95,11 +101,6 @@ function renderLimits(data) {
   $('next-reset').textContent = next
     ? `Найближче скидання: ${METERS.find((m) => m.key === next.meter)?.name ?? next.meter} — ${formatCountdown(next.at.toISOString())}.`
     : '';
-}
-
-function historySeries(history, pick) {
-  if (!Array.isArray(history)) return [];
-  return history.map(pick).filter((v) => Number.isFinite(Number(v)));
 }
 
 // Точки історії для конкретної валюти: [{ t, v }], тільки за останні 7 днів.
