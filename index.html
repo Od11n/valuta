@@ -6,7 +6,7 @@
     <title>Валгалла — ліміти й курси</title>
     <meta name="description" content="Ліміти OpenCode Go та курси валют: гривня, долар, євро, юань, біткоїн." />
     <link rel="icon" href="favicon.svg" type="image/svg+xml" />
-    <link rel="stylesheet" href="styles.css?v=15" />
+    <link rel="stylesheet" href="styles.css?v=20" />
   </head>
   <body>
     <main class="wrap">
@@ -20,7 +20,7 @@
           <h2>Ліміти</h2>
           <span class="stamp" id="limits-stamp">—</span>
         </div>
-        <div class="meters" id="meters"></div>
+        <div class="meters" id="meters"><p class="loading">Завантаження…</p></div>
         <p class="note" id="next-reset"></p>
       </section>
 
@@ -37,7 +37,7 @@
               <th scope="col">7 днів</th>
             </tr>
           </thead>
-          <tbody id="rates-body"></tbody>
+          <tbody id="rates-body"><tr><td colspan="3" class="loading">Завантаження…</td></tr></tbody>
         </table>
         <p class="note">Фіат — офіційний курс НБУ. Біткоїн — CoinGecko.</p>
       </section>
@@ -59,6 +59,6 @@
         <p class="small" id="version">—</p>
       </footer>
     </main>
-    <script type="module" src="app.js?v=19"></script>
+    <script type="module" src="app.js?v=20"></script>
   </body>
 </html>
