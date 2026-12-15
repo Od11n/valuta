@@ -1,4 +1,4 @@
-import { leftPercent, nextReset, formatUah, sparkPoints, sampleSeries, direction, formatPct, chatEmbedConfig, parsePercent } from './lib.js?v=18';
+import { leftPercent, nextReset, formatUah, sparkPoints, sampleSeries, direction, formatPct, chatEmbedConfig, parsePercent } from './lib.js?v=19';
 
 const METERS = [
   { key: 'rolling', name: '5 годин', hint: 'ковзне вікно' },
@@ -301,20 +301,30 @@ let lastLimits = null;
 let lastRates = null;
 let lastHistory = null;
 let lastVersion = null;
+let loadedHistoryStamp = null;
 
 async function refresh() {
-  const [limits, rates, history, version, chat] = await Promise.all([
+  const [limits, rates, version, chat] = await Promise.all([
     loadJson('data/limits.json'),
     loadJson('data/rates.json'),
-    loadJson('data/history.json'),
     loadJson('version.json'),
     loadJson('chat.json'),
   ]);
 
   if (limits) lastLimits = limits;
   if (rates) lastRates = rates;
-  if (history) lastHistory = history;
   if (version) lastVersion = version;
+
+  // Історія важка (десятки/сотні КБ) і змінюється лише разом із новим збором.
+  // Перечитуємо її лише коли змінився rates.fetchedAt (а не щохвилини).
+  const ratesStamp = lastRates?.fetchedAt ?? null;
+  if (ratesStamp !== null && ratesStamp !== loadedHistoryStamp) {
+    const history = await loadJson('data/history.json');
+    if (history) {
+      lastHistory = history;
+      loadedHistoryStamp = ratesStamp;
+    }
+  }
 
   renderLimits(lastLimits);
   renderRates(lastRates, lastHistory);
