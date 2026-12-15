@@ -29,8 +29,7 @@ async function getJson(url, init = {}) {
   throw lastError;
 }
 
-export async function writeJson(name, value) {
-  const target = join(DATA_DIR, name);
+async function doWriteJson(target, value) {
   // Унікальний tmp: конкурентні запуски cron не мають перетирати/красти файл один у одного.
   const tmp = `${target}.${process.pid}.${randomUUID()}.tmp`;
   try {
@@ -40,6 +39,21 @@ export async function writeJson(name, value) {
     await unlink(tmp).catch(() => {});
     throw error;
   }
+}
+
+const writeQueues = new Map();
+
+export function writeJson(name, value) {
+  const target = join(DATA_DIR, name);
+  // Серіалізуємо записи в один файл у межах процесу: паралельні rename до тієї ж
+  // цілі на Windows дають EPERM. Між процесами захищає унікальний tmp.
+  const prev = writeQueues.get(target) || Promise.resolve();
+  const next = prev.then(
+    () => doWriteJson(target, value),
+    () => doWriteJson(target, value)
+  );
+  writeQueues.set(target, next.then(() => {}, () => {}));
+  return next;
 }
 
 export function parseHistory(text) {
@@ -88,7 +102,9 @@ export async function collectLimits() {
     headers: { Authorization: `Bearer ${key}` },
   });
 
-  if (!body?.usage) throw new Error('несподівана відповідь usage');
+  if (!body?.usage || typeof body.usage !== 'object' || Array.isArray(body.usage)) {
+    throw new Error('несподівана відповідь usage');
+  }
 
   return { fetchedAt: new Date().toISOString(), usage: body.usage };
 }
@@ -115,7 +131,11 @@ export async function collectRates() {
   let btc = null;
   try {
     const price = await getJson('https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=uah,usd');
-    if (price?.bitcoin) btc = { uah: price.bitcoin.uah, usd: price.bitcoin.usd };
+    const uah = Number(price?.bitcoin?.uah);
+    const usd = Number(price?.bitcoin?.usd);
+    if (Number.isFinite(uah) && uah > 0) {
+      btc = { uah, usd: Number.isFinite(usd) && usd > 0 ? usd : null };
+    }
   } catch (error) {
     console.warn('BTC недоступний:', error.message);
   }
