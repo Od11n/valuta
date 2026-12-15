@@ -1,4 +1,4 @@
-import { leftPercent, nextReset, formatUah, sparkPoints, sampleSeries, direction, formatPct, chatEmbedConfig, parsePercent } from './lib.js?v=20';
+import { leftPercent, nextReset, formatUah, sparkPoints, sampleSeries, direction, formatPct, chatEmbedConfig, parsePercent } from './lib.js?v=21';
 
 const METERS = [
   { key: 'rolling', name: '5 годин', hint: 'ковзне вікно' },
@@ -15,10 +15,12 @@ async function loadJson(path) {
   const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
   try {
     const res = await fetch(path, { cache: 'no-store', signal: controller.signal });
-    if (!res.ok) return null;
-    return await res.json();
+    // 404 — даних ще немає (перший збір не запускався). Інші невдачі — помилка завантаження.
+    if (res.status === 404) return { status: 'missing' };
+    if (!res.ok) return { status: 'error' };
+    return { status: 'ok', data: await res.json() };
   } catch {
-    return null;
+    return { status: 'error' };
   } finally {
     clearTimeout(timer);
   }
@@ -52,12 +54,14 @@ function formatCountdown(iso) {
   return minutes > 0 ? `через ${minutes} хв` : 'через <1 хв';
 }
 
-function renderLimits(data) {
+function renderLimits(data, loadFailed = false) {
   const box = $('meters');
   box.textContent = '';
   const usage = data?.usage;
   if (!usage) {
-    box.innerHTML = '<p class="empty">Даних ще немає. Перший збір запуститься за розкладом.</p>';
+    box.innerHTML = loadFailed
+      ? '<p class="empty">Не вдалося завантажити ліміти. Спробую ще раз за хвилину.</p>'
+      : '<p class="empty">Даних ще немає. Перший збір запуститься за розкладом.</p>';
     $('limits-stamp').textContent = '—';
     return;
   }
@@ -164,11 +168,13 @@ function drawChart(canvas, series, dir) {
 
 const ARROW = { up: '▲', down: '▼', flat: '–' };
 
-function renderRates(rates, history) {
+function renderRates(rates, history, loadFailed = false) {
   const body = $('rates-body');
   body.textContent = '';
   if (!rates) {
-    body.innerHTML = '<tr><td colspan="3" class="empty">Даних ще немає.</td></tr>';
+    body.innerHTML = loadFailed
+      ? '<tr><td colspan="3" class="empty">Не вдалося завантажити курси. Спробую ще раз за хвилину.</td></tr>'
+      : '<tr><td colspan="3" class="empty">Даних ще немає.</td></tr>';
     $('rates-stamp').textContent = '—';
     return;
   }
@@ -305,31 +311,31 @@ let lastVersion = null;
 let loadedHistoryStamp = null;
 
 async function refresh() {
-  const [limits, rates, version, chat] = await Promise.all([
+  const [limitsRes, ratesRes, versionRes, chatRes] = await Promise.all([
     loadJson('data/limits.json'),
     loadJson('data/rates.json'),
     loadJson('version.json'),
     loadJson('chat.json'),
   ]);
 
-  if (limits) lastLimits = limits;
-  if (rates) lastRates = rates;
-  if (version) lastVersion = version;
+  if (limitsRes.status === 'ok') lastLimits = limitsRes.data;
+  if (ratesRes.status === 'ok') lastRates = ratesRes.data;
+  if (versionRes.status === 'ok') lastVersion = versionRes.data;
 
   // Історія важка (десятки/сотні КБ) і змінюється лише разом із новим збором.
   // Перечитуємо її лише коли змінився rates.fetchedAt (а не щохвилини).
   const ratesStamp = lastRates?.fetchedAt ?? null;
   if (ratesStamp !== null && ratesStamp !== loadedHistoryStamp) {
-    const history = await loadJson('data/history.json');
-    if (history) {
-      lastHistory = history;
+    const historyRes = await loadJson('data/history.json');
+    if (historyRes.status === 'ok') {
+      lastHistory = historyRes.data;
       loadedHistoryStamp = ratesStamp;
     }
   }
 
-  renderLimits(lastLimits);
-  renderRates(lastRates, lastHistory);
-  renderChat(chat);
+  renderLimits(lastLimits, limitsRes.status === 'error' && !lastLimits);
+  renderRates(lastRates, lastHistory, ratesRes.status === 'error' && !lastRates);
+  renderChat(chatRes.status === 'ok' ? chatRes.data : null);
 
   const updated = lastLimits?.fetchedAt || lastRates?.fetchedAt;
   $('updated').textContent = formatStamp(updated);
