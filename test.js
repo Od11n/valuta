@@ -5,7 +5,7 @@
 // підключено, перевірка лишається технічною: прямий запуск дозволений лише
 // з ознакою CI або явним --allow-direct, інакше — код 3.
 import assert from 'node:assert';
-import { mkdtempSync, writeFileSync, readFileSync, rmSync, mkdirSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, readFileSync, readdirSync, rmSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { toRatio, leftPercent, parsePercent, nextReset, formatUah, sparkPoints, sampleSeries, direction, formatPct, chatEmbedConfig } from './lib.js';
 
@@ -183,7 +183,7 @@ check('parsePercent відрізняє відсутнє значення від 
 mkdirSync('.tmp', { recursive: true });
 const collectDir = mkdtempSync(join(process.cwd(), '.tmp', 'collect-'));
 process.env.DATA_DIR = collectDir;
-const { parseHistory, recordHistory } = await import('./collect.mjs');
+const { parseHistory, recordHistory, writeJson } = await import('./collect.mjs');
 
 check('parseHistory відкидає пошкоджений JSON і не-масив', () => {
   assert.deepStrictEqual(parseHistory('[]'), []);
@@ -213,6 +213,26 @@ try {
   assert.strictEqual(hist[1].BTC, 2061797);
   passed += 1;
   console.log(`ok ${passed} - recordHistory додає точку, зберігаючи старі`);
+
+  // Конкурентні записи: жоден не має впасти через спільний .tmp і не лишати temp-файлів.
+  const raceValues = Array.from({ length: 12 }, (_, i) => ({ i, text: `v${i}` }));
+  await Promise.all(raceValues.map((v) => writeJson('race.json', v)));
+  const raceFinal = JSON.parse(readFileSync(join(collectDir, 'race.json'), 'utf8'));
+  assert.ok(raceValues.some((v) => v.i === raceFinal.i), `неочікуваний вміст: ${JSON.stringify(raceFinal)}`);
+  assert.deepStrictEqual(readdirSync(collectDir).filter((f) => f.endsWith('.tmp')), []);
+  passed += 1;
+  console.log(`ok ${passed} - writeJson витримує конкурентні записи без .tmp-файлів`);
+
+  // Історія понад ліміт обрізається до 5000, зберігаючи нову точку.
+  const many = Array.from({ length: 5001 }, (_, i) => ({ t: '2026-01-01T00:00:00Z', v: i }));
+  writeFileSync(join(collectDir, 'history.json'), JSON.stringify(many));
+  await recordHistory(ratesFixture);
+  const trimmed = JSON.parse(readFileSync(join(collectDir, 'history.json'), 'utf8'));
+  assert.strictEqual(trimmed.length, 5000);
+  assert.strictEqual(trimmed[0].v, 2);
+  assert.strictEqual(trimmed[4999].USD, 45.33);
+  passed += 1;
+  console.log(`ok ${passed} - recordHistory обрізає історію до 5000 точок`);
 } finally {
   rmSync(collectDir, { recursive: true, force: true });
 }
