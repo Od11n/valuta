@@ -42,6 +42,12 @@ function check(name, fn) {
   console.log(`ok ${passed} - ${name}`);
 }
 
+async function checkAsync(name, fn) {
+  await fn();
+  passed += 1;
+  console.log(`ok ${passed} - ${name}`);
+}
+
 check('toRatio обрізає в межах 0..1', () => {
   assert.strictEqual(toRatio(0), 0);
   assert.strictEqual(toRatio(50), 0.5);
@@ -183,7 +189,7 @@ check('parsePercent відрізняє відсутнє значення від 
 mkdirSync('.tmp', { recursive: true });
 const collectDir = mkdtempSync(join(process.cwd(), '.tmp', 'collect-'));
 process.env.DATA_DIR = collectDir;
-const { parseHistory, recordHistory, writeJson } = await import('./collect.mjs');
+const { parseHistory, recordHistory, writeJson, collectLimits, collectRates, pickFiat } = await import('./collect.mjs');
 
 check('parseHistory відкидає пошкоджений JSON і не-масив', () => {
   assert.deepStrictEqual(parseHistory('[]'), []);
@@ -236,5 +242,103 @@ try {
 } finally {
   rmSync(collectDir, { recursive: true, force: true });
 }
+
+const realFetch = globalThis.fetch;
+const jsonResponse = (obj, status = 200) =>
+  new Response(JSON.stringify(obj), { status, headers: { 'content-type': 'application/json' } });
+
+function withMockFetch(fn, handler) {
+  return async () => {
+    globalThis.fetch = async (url, init) => handler(String(url), init);
+    try {
+      await fn();
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+  };
+}
+
+check('pickFiat відкидає відсутні та нечислові курси', () => {
+  assert.deepStrictEqual(pickFiat([{ cc: 'USD', rate: '45.33', exchangedate: '15.12.2026' }], 'USD'), {
+    rate: 45.33,
+    date: '15.12.2026',
+  });
+  assert.strictEqual(pickFiat([{ cc: 'USD', rate: 'abc' }], 'USD'), null);
+  assert.strictEqual(pickFiat([{ cc: 'USD', rate: 0 }], 'USD'), null);
+  assert.strictEqual(pickFiat([], 'USD'), null);
+  assert.strictEqual(pickFiat(null, 'USD'), null);
+});
+
+await checkAsync('collectLimits: без ключа помилка, з ключем — Bearer і usage', async () => {
+  const keyBackup = process.env.OPENCODE_API_KEY;
+  delete process.env.OPENCODE_API_KEY;
+  try {
+    await assert.rejects(() => collectLimits(), /OPENCODE_API_KEY/);
+  } finally {
+    if (keyBackup !== undefined) process.env.OPENCODE_API_KEY = keyBackup;
+  }
+
+  process.env.OPENCODE_API_KEY = 'test-key';
+  let seenAuth = null;
+  let seenUrl = null;
+  try {
+    await withMockFetch(
+      async () => {
+        const res = await collectLimits();
+        assert.strictEqual(res.usage.rolling.percent, 12);
+        assert.ok(!Number.isNaN(Date.parse(res.fetchedAt)));
+        assert.strictEqual(seenAuth, 'Bearer test-key');
+        assert.match(seenUrl, /\/v1\/usage$/);
+      },
+      (url, init) => {
+        seenUrl = url;
+        seenAuth = init?.headers?.Authorization;
+        return jsonResponse({ usage: { rolling: { percent: 12 } } });
+      }
+    )();
+  } finally {
+    if (keyBackup === undefined) delete process.env.OPENCODE_API_KEY;
+    else process.env.OPENCODE_API_KEY = keyBackup;
+  }
+});
+
+await checkAsync(
+  'collectRates: нечисловий курс пропускається, відсутній BTC — btc null',
+  withMockFetch(
+    async () => {
+      const rates = await collectRates();
+      assert.strictEqual(rates.fiat.USD, undefined);
+      assert.strictEqual(rates.fiat.EUR.rate, 48.67);
+      assert.strictEqual(rates.fiat.CNY.rate, 6.77);
+      assert.strictEqual(rates.btc, null);
+      assert.strictEqual(rates.source.fiat, 'NBU');
+      assert.strictEqual(rates.source.btc, null);
+    },
+    (url) => {
+      if (url.includes('bank.gov.ua')) {
+        return jsonResponse([
+          { cc: 'USD', rate: 'abc', exchangedate: '15.12.2026' },
+          { cc: 'EUR', rate: '48.67', exchangedate: '15.12.2026' },
+          { cc: 'CNY', rate: '6.77', exchangedate: '15.12.2026' },
+        ]);
+      }
+      if (url.includes('coingecko')) return jsonResponse({});
+      throw new Error(`неочікуваний URL: ${url}`);
+    }
+  )
+);
+
+await checkAsync(
+  'collectRates: порожня відповідь НБУ — помилка, а не порожні курси',
+  withMockFetch(
+    async () => {
+      await assert.rejects(() => collectRates(), /НБУ/);
+    },
+    (url) => {
+      if (url.includes('bank.gov.ua')) return jsonResponse([]);
+      throw new Error(`неочікуваний URL: ${url}`);
+    }
+  )
+);
 
 console.log(`\nУсі перевірки пройдено: ${passed}`);

@@ -80,7 +80,7 @@ export async function recordHistory(rates) {
   return history;
 }
 
-async function collectLimits() {
+export async function collectLimits() {
   const key = process.env.OPENCODE_API_KEY;
   if (!key) throw new Error('OPENCODE_API_KEY не заданий');
 
@@ -93,19 +93,24 @@ async function collectLimits() {
   return { fetchedAt: new Date().toISOString(), usage: body.usage };
 }
 
-function pickFiat(rows, code) {
-  const row = rows.find((r) => r.cc === code);
+export function pickFiat(rows, code) {
+  if (!Array.isArray(rows)) return null;
+  const row = rows.find((r) => r?.cc === code);
   if (!row) return null;
-  return { rate: Number(row.rate), date: row.exchangedate };
+  const rate = Number(row.rate);
+  if (!Number.isFinite(rate) || rate <= 0) return null;
+  return { rate, date: row.exchangedate };
 }
 
-async function collectRates() {
+export async function collectRates() {
   const nbu = await getJson('https://bank.gov.ua/NBUStatService/v1/statdirectory/exchange?json');
+  if (!Array.isArray(nbu)) throw new Error('несподівана відповідь НБУ');
   const fiat = {};
   for (const code of ['USD', 'EUR', 'CNY']) {
     const row = pickFiat(nbu, code);
     if (row) fiat[code] = row;
   }
+  if (Object.keys(fiat).length === 0) throw new Error('НБУ не повернув курсів USD/EUR/CNY');
 
   let btc = null;
   try {
