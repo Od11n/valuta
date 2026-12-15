@@ -1,4 +1,4 @@
-import { leftPercent, nextReset, formatUah, sparkPoints, sampleSeries, direction, formatPct, chatEmbedConfig } from './lib.js?v=14';
+import { leftPercent, nextReset, formatUah, sparkPoints, sampleSeries, direction, formatPct, chatEmbedConfig } from './lib.js?v=15';
 
 const METERS = [
   { key: 'rolling', name: '5 годин', hint: 'ковзне вікно' },
@@ -35,7 +35,9 @@ function formatCountdown(iso) {
   const target = new Date(iso);
   if (Number.isNaN(target.getTime())) return '';
   const ms = target.getTime() - Date.now();
-  if (ms <= 0) return 'ось-ось';
+  // Минулий час не показуємо як «ось-ось»: інакше при застарілих даних
+  // підпис висить безстроково.
+  if (ms <= 0) return '';
   const hours = Math.floor(ms / 3_600_000);
   const days = Math.floor(hours / 24);
   if (days >= 1) return `через ${days} дн ${hours % 24} год`;
@@ -289,6 +291,13 @@ function renderChat(config) {
   renderedChatKey = key;
 }
 
+// Останні успішно завантажені дані. Транзієнтний збій мережі не має стирати
+// вже показані ліміти/курси до порожнього стану.
+let lastLimits = null;
+let lastRates = null;
+let lastHistory = null;
+let lastVersion = null;
+
 async function refresh() {
   const [limits, rates, history, version, chat] = await Promise.all([
     loadJson('data/limits.json'),
@@ -298,13 +307,18 @@ async function refresh() {
     loadJson('chat.json'),
   ]);
 
-  renderLimits(limits);
-  renderRates(rates, history);
+  if (limits) lastLimits = limits;
+  if (rates) lastRates = rates;
+  if (history) lastHistory = history;
+  if (version) lastVersion = version;
+
+  renderLimits(lastLimits);
+  renderRates(lastRates, lastHistory);
   renderChat(chat);
 
-  const updated = limits?.fetchedAt || rates?.fetchedAt;
+  const updated = lastLimits?.fetchedAt || lastRates?.fetchedAt;
   $('updated').textContent = formatStamp(updated);
-  $('version').textContent = version?.commit ? `Версія: ${String(version.commit).slice(0, 7)}` : '';
+  $('version').textContent = lastVersion?.commit ? `Версія: ${String(lastVersion.commit).slice(0, 7)}` : '';
 
   const stale = updated && Date.now() - new Date(updated).getTime() > 3 * 3_600_000;
   if (stale) {

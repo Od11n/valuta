@@ -16,7 +16,10 @@
     --card: #ffffff;
     --line: #e3e7ee;
     --text: #12161d;
-    --muted: #6b7488;
+    --muted: #5c6578;
+    --ok: #0f7a49;
+    --warn: #9a6b12;
+    --bad: #b3261e;
   }
 }
 
