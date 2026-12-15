@@ -1,5 +1,42 @@
 # Історія раундів
 
+## Раунд 3 — 2026-12-15 (завершено)
+
+**Перевірені сторінки й функції:** `/` — доступність графіків (role/aria-label), крайні значення
+`percent` (null, '', -5), семантика заголовків/таблиці; `collect.mjs` — запуск як скрипт і
+обробка пошкодженого `history.json` (імпорт функцій у unit-тестах, тимчасова `DATA_DIR`).
+
+**Тести:**
+- unit (`npm test -- --allow-direct`): **16/16** (5 нових: `parsePercent`, `parseHistory`,
+  `recordHistory` corrupt/valid).
+- E2E новий `e2e/round3.spec.mjs`: 3 тести. Локально з моками: 3/3.
+- Повний E2E на проді після деплою `fd35f5f`: **19/19 passed** (11 site + 5 round2 + 3 round3).
+
+**Нові підтверджені дефекти:**
+- QA-006 (P2): `readJson('history.json', [])` при пошкодженому JSON тихо повертав `[]` і
+  перезаписував файл — втрата історії. Тепер `parseHistory` кидає помилку, `readHistory`
+  розрізняє ENOENT і пошкодження; файл не перезаписується.
+- QA-007 (P3): `Number(null)` давало 0% замість «—»; від'ємний `percent` показувався від'ємним.
+  Додано `parsePercent` у `lib.js`.
+- QA-008 (P3, a11y): canvas-графіки без доступного імені. Додано `role="img"` + `aria-label`.
+
+**Виправлення:**
+- `collect.mjs`: `parseHistory`, `readHistory`, `recordHistory`, guard `main` для імпорту.
+- `lib.js`: `parsePercent`; `app.js`: використання, `aria-label` для canvas.
+- Кеш: `app.js?v=16`, `lib.js?v=16`.
+- Тести: `test.js` (+5), `e2e/round3.spec.mjs`.
+- Коміт `2dcaf16`, PR #5 -> merge `fd35f5f`, задеплоєно 2026-12-15T20:01:12Z.
+
+**Змінені файли:** `collect.mjs`, `lib.js`, `app.js`, `index.html`, `test.js`, `e2e/round3.spec.mjs`.
+
+**Регресійні тести:** 19 E2E (11 + 5 + 3) + 16 unit.
+
+**Повторне тестування:** після деплою на проді 19/19 passed. `version.json` = `fd35f5fe5fa7b36d934707d739273c5fe9f4f890`.
+
+**Невирішено / блокери:** немає. Непокрите — COVERAGE.md / QUEUE.md.
+
+---
+
 ## Раунд 2 — 2026-12-15 (завершено)
 
 **Перевірені сторінки й функції:** `/` у темній і світлій темах; контраст токенів; стійкість
