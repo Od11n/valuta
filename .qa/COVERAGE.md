@@ -4,7 +4,7 @@
 
 | Область | Перевірка | Статус |
 |---|---|---|
-| Логіка `lib.js` | 22 unit-перевірок (`npm test`) | ✅ 22/22 |
+| Логіка `lib.js` | 24 unit-перевірок (`npm test`) | ✅ 24/24 |
 | Заголовки, розділи, версія | E2E `site.spec` | ✅ |
 | Консоль/мережа | E2E `site.spec` (HTTP ≥400, requestfailed, console.error) | ✅ |
 | Ліміти: 3 вимірювання, формат | E2E | ✅ |
@@ -30,7 +30,7 @@
 | `collect.mjs`: пошкоджений history | `test.js`: `parseHistory`, `recordHistory` | ✅ |
 | `collect.mjs`: конкурентні записи | `test.js`: 12 паралельних `writeJson` | ✅ |
 | `collect.mjs`: ліміт історії 5000 | `test.js`: 5001 → 5000 | ✅ |
-| `collect.mjs`: `pickFiat`/`collectLimits`/`collectRates` через мок-`fetch` | `test.js` | ✅ 4 тести |
+| `collect.mjs`: `pickFiat`/`collectLimits`/`collectRates` через мок-`fetch` | `test.js` | ✅ 6 тестів (у т.ч. не-обʼєктний `usage`, BTC без курсу) |
 | `collect.mjs`: запуск як скрипт | ручний прогін з тимчасовою `DATA_DIR` | ✅ (без ключа OpenCode) |
 | Автоматичний a11y-аудит (axe: WCAG 2.0/2.1/2.2 A/AA + best-practice) | `round8.spec`: темна/світла × 1440×900/390×844, чат з invite | ✅ 0 порушень |
 | Ручний screen reader / фокус усіх елементів | — | ⬜ (axe не замінює ручний прохід; посилання чату перевірено) |
@@ -39,5 +39,5 @@
 | Авторизація, форми, ролі | немає в застосунку | — не застосовно |
 
 ## Підсумок
-- E2E на проді після раунду 8 (`6026ed9`): **31/31 passed**.
-- Unit: **22/22**.
+- E2E на проді після раунду 9 (`aacf2fa`): **31/31 passed**.
+- Unit: **24/24** (стабільно 5 прогонів).
