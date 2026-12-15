@@ -3,6 +3,7 @@
 // Запускається cron-конвеєром Woodpecker; ключ приходить із секрета.
 import { writeFile, rename, readFile, mkdir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const DATA_DIR = process.env.DATA_DIR || '/var/www/vallhalla/data';
 const HISTORY_LIMIT = 5000;
@@ -34,12 +35,42 @@ async function writeJson(name, value) {
   await rename(tmp, target);
 }
 
-async function readJson(name, fallback) {
+export function parseHistory(text) {
+  let parsed;
   try {
-    return JSON.parse(await readFile(join(DATA_DIR, name), 'utf8'));
-  } catch {
-    return fallback;
+    parsed = JSON.parse(text);
+  } catch (error) {
+    throw new Error(`history.json пошкоджено: ${error.message}`);
   }
+  if (!Array.isArray(parsed)) throw new Error('history.json має бути масивом');
+  return parsed;
+}
+
+async function readHistory() {
+  let raw;
+  try {
+    raw = await readFile(join(DATA_DIR, 'history.json'), 'utf8');
+  } catch (error) {
+    // Немає файлу — перший збір, можна почати з порожньої історії.
+    if (error.code === 'ENOENT') return [];
+    throw error;
+  }
+  // Пошкоджений файл не перезаписуємо: краще лишити старі точки, ніж стерти історію.
+  return parseHistory(raw);
+}
+
+export async function recordHistory(rates) {
+  const history = await readHistory();
+  const point = { t: rates.fetchedAt };
+  if (rates.fiat.USD) point.USD = rates.fiat.USD.rate;
+  if (rates.fiat.EUR) point.EUR = rates.fiat.EUR.rate;
+  if (rates.fiat.CNY) point.CNY = rates.fiat.CNY.rate;
+  if (rates.btc?.uah) point.BTC = rates.btc.uah;
+
+  // Точка на кожен збір: криві на сайті мають із чого малюватись.
+  history.push(point);
+  await writeJson('history.json', history.slice(-HISTORY_LIMIT));
+  return history;
 }
 
 async function collectLimits() {
@@ -103,17 +134,7 @@ async function main() {
     const rates = await collectRates();
     await writeJson('rates.json', rates);
 
-    const history = await readJson('history.json', []);
-    const point = { t: rates.fetchedAt };
-    if (rates.fiat.USD) point.USD = rates.fiat.USD.rate;
-    if (rates.fiat.EUR) point.EUR = rates.fiat.EUR.rate;
-    if (rates.fiat.CNY) point.CNY = rates.fiat.CNY.rate;
-    if (rates.btc?.uah) point.BTC = rates.btc.uah;
-
-    // Точка на кожен збір: криві на сайті мають із чого малюватись.
-    history.push(point);
-
-    await writeJson('history.json', history.slice(-HISTORY_LIMIT));
+    const history = await recordHistory(rates);
     console.log('rates.json:', JSON.stringify(rates.fiat), 'btc:', Boolean(rates.btc));
     console.log(`history.json: ${history.length} точок`);
   } catch (error) {
@@ -127,7 +148,10 @@ async function main() {
   }
 }
 
-main().catch((error) => {
-  console.error('Помилка збору:', error);
-  process.exit(1);
-});
+// Запускаємо main() лише коли файл виконують як скрипт, а не імпортують у тестах.
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch((error) => {
+    console.error('Помилка збору:', error);
+    process.exit(1);
+  });
+}

@@ -1,4 +1,4 @@
-import { leftPercent, nextReset, formatUah, sparkPoints, sampleSeries, direction, formatPct, chatEmbedConfig } from './lib.js?v=15';
+import { leftPercent, nextReset, formatUah, sparkPoints, sampleSeries, direction, formatPct, chatEmbedConfig, parsePercent } from './lib.js?v=16';
 
 const METERS = [
   { key: 'rolling', name: '5 годин', hint: 'ковзне вікно' },
@@ -57,7 +57,7 @@ function renderLimits(data) {
 
   for (const meta of METERS) {
     const meter = usage[meta.key] || {};
-    const used = Number.isFinite(Number(meter.percent)) ? Math.round(Number(meter.percent)) : null;
+    const used = parsePercent(meter.percent);
     const row = document.createElement('div');
 
     const top = document.createElement('div');
@@ -223,6 +223,9 @@ function renderRates(rates, history) {
     const chartCell = document.createElement('td');
     const canvas = document.createElement('canvas');
     canvas.className = 'chart';
+    const dirText = dirInfo ? (dir === 'flat' ? ', без змін' : `, стрілка ${ARROW[dir]} ${formatPct(dirInfo.pct)}`) : '';
+    canvas.setAttribute('role', 'img');
+    canvas.setAttribute('aria-label', `Графік ${row.label} за 7 днів: ${row.value}${dirText}`);
     chartCell.append(canvas);
 
     tr.append(nameCell, valueCell, chartCell);

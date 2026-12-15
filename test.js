@@ -5,7 +5,9 @@
 // підключено, перевірка лишається технічною: прямий запуск дозволений лише
 // з ознакою CI або явним --allow-direct, інакше — код 3.
 import assert from 'node:assert';
-import { toRatio, leftPercent, nextReset, formatUah, sparkPoints, sampleSeries, direction, formatPct, chatEmbedConfig } from './lib.js';
+import { mkdtempSync, writeFileSync, readFileSync, rmSync, mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { toRatio, leftPercent, parsePercent, nextReset, formatUah, sparkPoints, sampleSeries, direction, formatPct, chatEmbedConfig } from './lib.js';
 
 const managedByScheduler = Boolean(process.env.LTS_JOB_ID);
 const runningInCi = Boolean(
@@ -166,5 +168,53 @@ check('chatEmbedConfig приймає сервер і необовʼязкови
   // інший провайдер не вбудовуємо
   assert.strictEqual(chatEmbedConfig({ provider: 'telegram', serverId: '1580350720987766968' }), null);
 });
+
+check('parsePercent відрізняє відсутнє значення від 0%', () => {
+  assert.strictEqual(parsePercent(0), 0);
+  assert.strictEqual(parsePercent('36'), 36);
+  assert.strictEqual(parsePercent(140), 140);
+  assert.strictEqual(parsePercent(-5), 0);
+  assert.strictEqual(parsePercent(null), null);
+  assert.strictEqual(parsePercent(undefined), null);
+  assert.strictEqual(parsePercent(''), null);
+  assert.strictEqual(parsePercent('abc'), null);
+});
+
+mkdirSync('.tmp', { recursive: true });
+const collectDir = mkdtempSync(join(process.cwd(), '.tmp', 'collect-'));
+process.env.DATA_DIR = collectDir;
+const { parseHistory, recordHistory } = await import('./collect.mjs');
+
+check('parseHistory відкидає пошкоджений JSON і не-масив', () => {
+  assert.deepStrictEqual(parseHistory('[]'), []);
+  assert.throws(() => parseHistory('not json'));
+  assert.throws(() => parseHistory('{}'));
+});
+
+const ratesFixture = {
+  fetchedAt: '2026-12-15T00:00:00Z',
+  fiat: { USD: { rate: 45.33 }, EUR: { rate: 48.67 }, CNY: { rate: 6.77 } },
+  btc: { uah: 2061797 },
+};
+
+try {
+  writeFileSync(join(collectDir, 'history.json'), 'not json');
+  await assert.rejects(() => recordHistory(ratesFixture));
+  assert.strictEqual(readFileSync(join(collectDir, 'history.json'), 'utf8'), 'not json');
+  passed += 1;
+  console.log(`ok ${passed} - recordHistory не перезаписує пошкоджену історію`);
+
+  writeFileSync(join(collectDir, 'history.json'), JSON.stringify([{ t: '2026-12-14T00:00:00Z', USD: 44 }]));
+  await recordHistory(ratesFixture);
+  const hist = JSON.parse(readFileSync(join(collectDir, 'history.json'), 'utf8'));
+  assert.strictEqual(hist.length, 2);
+  assert.deepStrictEqual(hist[0], { t: '2026-12-14T00:00:00Z', USD: 44 });
+  assert.strictEqual(hist[1].USD, 45.33);
+  assert.strictEqual(hist[1].BTC, 2061797);
+  passed += 1;
+  console.log(`ok ${passed} - recordHistory додає точку, зберігаючи старі`);
+} finally {
+  rmSync(collectDir, { recursive: true, force: true });
+}
 
 console.log(`\nУсі перевірки пройдено: ${passed}`);
