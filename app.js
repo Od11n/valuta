@@ -1,4 +1,4 @@
-import { leftPercent, nextReset, formatUah, sparkPoints, sampleSeries, direction, formatPct, chatEmbedConfig, parsePercent } from './lib.js?v=17';
+import { leftPercent, nextReset, formatUah, sparkPoints, sampleSeries, direction, formatPct, chatEmbedConfig, parsePercent } from './lib.js?v=18';
 
 const METERS = [
   { key: 'rolling', name: '5 годин', hint: 'ковзне вікно' },
@@ -322,7 +322,7 @@ async function refresh() {
 
   const updated = lastLimits?.fetchedAt || lastRates?.fetchedAt;
   $('updated').textContent = formatStamp(updated);
-  $('version').textContent = lastVersion?.commit ? `Версія: ${String(lastVersion.commit).slice(0, 7)}` : '';
+  $('version').textContent = lastVersion?.commit ? `Версія: ${String(lastVersion.commit).slice(0, 7)}` : '—';
 
   const stale = updated && Date.now() - new Date(updated).getTime() > 3 * 3_600_000;
   if (stale) {
