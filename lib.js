@@ -10,6 +10,15 @@ export function leftPercent(percent) {
   return 100 - Math.round(toRatio(percent) * 100);
 }
 
+// Відсоток ліміту з API: порожнє/нечислове значення — це «немає даних» (null),
+// а не 0% використано. Від'ємні значення підіймаємо до 0.
+export function parsePercent(value) {
+  if (value === null || value === undefined || value === '') return null;
+  const n = Number(value);
+  if (!Number.isFinite(n)) return null;
+  return Math.max(0, Math.round(n));
+}
+
 export function nextReset(usage, now = new Date()) {
   if (!usage) return null;
   let best = null;
