@@ -131,6 +131,15 @@ check('direction не вигадує без даних', () => {
   assert.strictEqual(direction([{ t: 'bad', v: 1 }, { t: '2026-12-09T12:00:00Z', v: 2 }]), null);
 });
 
+check('direction не називає зміною за добу історію коротшу за добу', () => {
+  // Дві точки з інтервалом 1 годину: це не «за останню добу».
+  const shortHistory = direction([
+    { t: '2026-12-09T11:00:00Z', v: 45.0 },
+    { t: '2026-12-09T12:00:00Z', v: 45.9 },
+  ]);
+  assert.strictEqual(shortHistory, null);
+});
+
 check('formatPct має знак і два знаки', () => {
   assert.strictEqual(formatPct(1.234), '+1.23%');
   assert.strictEqual(formatPct(-0.5), '−0.50%');

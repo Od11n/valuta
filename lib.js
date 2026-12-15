@@ -59,11 +59,13 @@ export function direction(series, lookbackMs = 86400000) {
 
   const last = points[points.length - 1];
   const cutoff = last.t - lookbackMs;
-  let base = points[0];
+  // Базою служить найсвіжіший запис не новіший за cutoff. Якщо такого немає,
+  // історія коротша за добу, і показувати «зміну за добу» не можна.
+  let base = null;
   for (const point of points) {
     if (point.t <= cutoff) base = point;
   }
-  if (!(base.v > 0)) return null;
+  if (!base || !(base.v > 0)) return null;
 
   const delta = last.v - base.v;
   const pct = (delta / base.v) * 100;
