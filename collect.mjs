@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Збирає ліміти OpenCode Go, курси НБУ та біткоїн у JSON для статичного сайту.
 // Запускається cron-конвеєром Woodpecker; ключ приходить із секрета.
-import { writeFile, rename, readFile, mkdir } from 'node:fs/promises';
+import { writeFile, rename, readFile, mkdir, unlink } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -28,11 +29,17 @@ async function getJson(url, init = {}) {
   throw lastError;
 }
 
-async function writeJson(name, value) {
+export async function writeJson(name, value) {
   const target = join(DATA_DIR, name);
-  const tmp = `${target}.tmp`;
-  await writeFile(tmp, JSON.stringify(value, null, 2) + '\n', 'utf8');
-  await rename(tmp, target);
+  // Унікальний tmp: конкурентні запуски cron не мають перетирати/красти файл один у одного.
+  const tmp = `${target}.${process.pid}.${randomUUID()}.tmp`;
+  try {
+    await writeFile(tmp, JSON.stringify(value, null, 2) + '\n', 'utf8');
+    await rename(tmp, target);
+  } catch (error) {
+    await unlink(tmp).catch(() => {});
+    throw error;
+  }
 }
 
 export function parseHistory(text) {
